@@ -1,0 +1,124 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --aurora-bg: #f8fafc;
+  --aurora-surface: #ffffff;
+  --aurora-surface-muted: #f1f5f9;
+  --aurora-border: #e2e8f0;
+  --aurora-text: #0f172a;
+  --aurora-text-muted: #475569;
+}
+
+.dark {
+  --aurora-bg: #0b0f19;
+  --aurora-surface: #111827;
+  --aurora-surface-muted: #1e293b;
+  --aurora-border: #1f2937;
+  --aurora-text: #f1f5f9;
+  --aurora-text-muted: #94a3b8;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background-color: var(--aurora-bg);
+  color: var(--aurora-text);
+  font-family:
+    'Inter',
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+}
+
+/* Thanh cuộn tinh gọn */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.6);
+}
+
+/* Hiệu ứng nhấp nháy con trỏ khi đang stream */
+@keyframes aurora-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.25;
+  }
+}
+
+.aurora-cursor {
+  display: inline-block;
+  width: 7px;
+  height: 1.1em;
+  vertical-align: text-bottom;
+  margin-left: 3px;
+  border-radius: 2px;
+  background: linear-gradient(135deg, #38bdf8, #818cf8);
+  animation: aurora-blink 1s ease-in-out infinite;
+}
+
+/* Syntax highlighting cho khối code (hỗ trợ cả sáng/tối) */
+.hljs {
+  color: #e2e8f0;
+  background: transparent;
+}
+.hljs-comment,
+.hljs-quote {
+  color: #94a3b8;
+  font-style: italic;
+}
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-subst {
+  color: #c084fc;
+}
+.hljs-number,
+.hljs-literal,
+.hljs-variable,
+.hljs-template-variable,
+.hljs-tag .hljs-attr {
+  color: #38bdf8;
+}
+.hljs-string,
+.hljs-doctag {
+  color: #4ade80;
+}
+.hljs-title,
+.hljs-section,
+.hljs-selector-id {
+  color: #60a5fa;
+  font-weight: 600;
+}
+.hljs-type,
+.hljs-class .hljs-title {
+  color: #fbbf24;
+}
+.hljs-tag,
+.hljs-name,
+.hljs-attribute {
+  color: #f472b6;
+}
+.hljs-built_in,
+.hljs-builtin-name {
+  color: #22d3ee;
+}

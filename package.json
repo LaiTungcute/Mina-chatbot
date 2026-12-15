@@ -1,0 +1,13 @@
+{
+  "name": "aurora-ai",
+  "version": "1.0.0",
+  "private": true,
+  "description": "MINA AI - Trợ lý AI trò chuyện thông minh tích hợp Google Gemini API",
+  "scripts": {
+    "install:all": "npm --prefix backend install && npm --prefix frontend install",
+    "dev:backend": "npm --prefix backend run dev",
+    "dev:frontend": "npm --prefix frontend run dev",
+    "build": "npm --prefix backend run build && npm --prefix frontend run build",
+    "typecheck": "npm --prefix backend run typecheck && npm --prefix frontend run typecheck"
+  }
+}
