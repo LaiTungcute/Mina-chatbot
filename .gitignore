@@ -7,6 +7,9 @@ node_modules/
 **/.env
 .env.local
 **/.env.local
+**/.env.*.local
+*.pem
+*.key
 !.env.example
 !**/.env.example
 
@@ -15,6 +18,7 @@ dist/
 **/dist/
 build/
 **/build/
+*.tsbuildinfo
 
 # Database files
 *.db
