@@ -9,6 +9,8 @@ const tempDbPath = path.join(os.tmpdir(), `aurora-test-${Date.now()}.db`);
 process.env.DATABASE_PATH = tempDbPath;
 
 const { createApp } = await import('../app.js');
+const { parseAllowedOrigins } = await import('../config/env.js');
+const { isOriginAllowed } = await import('../middleware/security.js');
 const { closeDatabase } = await import('../database/db.js');
 
 let server: Server;
@@ -153,4 +155,24 @@ test('POST /api/chat/stream từ chối input rỗng và trả lỗi rõ ràng k
     const body = (await noKeyRes.json()) as { error: string };
     assert.ok(body.error.includes('GEMINI_API_KEY'));
   }
+});
+
+test('CORS chỉ cho phép các domain hợp lệ và từ chối domain lạ', async () => {
+  const allowedRes = await fetch(`${baseUrl}/api/health`, {
+    headers: { Origin: 'http://localhost:5173' },
+  });
+  assert.equal(allowedRes.status, 200);
+  assert.equal(allowedRes.headers.get('access-control-allow-origin'), 'http://localhost:5173');
+
+  const blockedRes = await fetch(`${baseUrl}/api/health`, {
+    headers: { Origin: 'https://untrusted.example.com' },
+  });
+  assert.equal(blockedRes.status, 403);
+  assert.equal(blockedRes.headers.get('access-control-allow-origin'), null);
+
+  const origins = parseAllowedOrigins('https://aurora-ai.pages.dev/', 'https://app.example.com, https://aurora-ai.pages.dev');
+  assert.deepEqual(origins, ['https://aurora-ai.pages.dev', 'https://app.example.com']);
+  assert.equal(isOriginAllowed('https://aurora-ai.pages.dev', origins, 'production'), true);
+  assert.equal(isOriginAllowed('http://localhost:5173', origins, 'production'), false);
+  assert.equal(isOriginAllowed('http://localhost:5173', origins, 'development'), true);
 });

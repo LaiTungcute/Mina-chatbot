@@ -8,7 +8,32 @@ import type {
   StreamCallbacks,
 } from '../types/chat';
 
-const API_BASE = '/api';
+/**
+ * Chuẩn hóa URL API gốc từ biến môi trường VITE_API_BASE_URL.
+ * Khi để trống (local dev với Vite proxy hoặc cùng domain), mặc định trả về '/api'.
+ */
+export function resolveApiBaseUrl(rawBaseUrl?: string): string {
+  const trimmed = rawBaseUrl?.trim() ?? '';
+  if (!trimmed) {
+    return '/api';
+  }
+
+  const withoutTrailingSlashes = trimmed.replace(/\/+$/, '');
+  if (!withoutTrailingSlashes) {
+    return '/api';
+  }
+
+  return withoutTrailingSlashes.endsWith('/api')
+    ? withoutTrailingSlashes
+    : `${withoutTrailingSlashes}/api`;
+}
+
+const rawApiBaseUrl =
+  typeof import.meta !== 'undefined' && import.meta.env
+    ? import.meta.env.VITE_API_BASE_URL
+    : undefined;
+
+const API_BASE = resolveApiBaseUrl(rawApiBaseUrl);
 
 async function requestJson<T>(url: string, options?: RequestInit): Promise<T> {
   const response = await fetch(`${API_BASE}${url}`, {

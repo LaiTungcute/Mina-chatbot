@@ -8,14 +8,57 @@ export const helmetMiddleware = helmet({
   contentSecurityPolicy: false,
 });
 
+function isLocalDevelopmentOrigin(origin: string): boolean {
+  return (
+    origin === 'http://localhost' ||
+    origin === 'http://127.0.0.1' ||
+    origin.startsWith('http://localhost:') ||
+    origin.startsWith('http://127.0.0.1:')
+  );
+}
+
+/**
+ * Kiểm tra origin có nằm trong danh sách domain được phép hay không.
+ * Ở môi trường production chỉ cho phép các domain khai báo trong FRONTEND_URL / CORS_ORIGINS.
+ */
+export function isOriginAllowed(
+  origin: string | undefined,
+  allowedOrigins: readonly string[] = env.allowedOrigins,
+  nodeEnv: string = env.nodeEnv,
+): boolean {
+  if (!origin) {
+    return true;
+  }
+
+  const normalizedOrigin = origin.trim().replace(/\/+$/, '');
+  if (allowedOrigins.includes(normalizedOrigin)) {
+    return true;
+  }
+
+  if (nodeEnv !== 'production' && isLocalDevelopmentOrigin(normalizedOrigin)) {
+    return true;
+  }
+
+  return false;
+}
+
+class CorsOriginError extends Error {
+  readonly statusCode = 403;
+  constructor() {
+    super('Yêu cầu bị từ chối bởi chính sách CORS.');
+  }
+}
+
 export const corsMiddleware = cors({
   origin: (origin, callback) => {
-    if (!origin || origin === env.frontendUrl || origin.startsWith('http://localhost:') || origin.startsWith('http://127.0.0.1:')) {
+    if (isOriginAllowed(origin)) {
       callback(null, true);
       return;
     }
-    callback(new Error('Yêu cầu bị từ chối bởi chính sách CORS.'));
+    callback(new CorsOriginError());
   },
+  methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Accept'],
   credentials: true,
 });
 
@@ -36,6 +79,13 @@ export function errorHandler(
   res: Response,
   _next: NextFunction,
 ): void {
+  if (err instanceof CorsOriginError || (err as { statusCode?: number }).statusCode === 403) {
+    res.status(403).json({
+      error: err.message,
+    });
+    return;
+  }
+
   if (err.message?.includes('entity too large') || (err as { type?: string }).type === 'entity.too.large') {
     res.status(413).json({
       error: 'Kích thước dữ liệu gửi lên vượt quá giới hạn cho phép.',

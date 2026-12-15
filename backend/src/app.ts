@@ -13,6 +13,9 @@ export function createApp() {
   getDatabase();
 
   const app = express();
+  if (env.trustProxy) {
+    app.set('trust proxy', 1);
+  }
   app.use(helmetMiddleware);
   app.use(corsMiddleware);
   app.use(express.json({ limit: env.maxRequestBodySize }));
