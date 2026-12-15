@@ -145,7 +145,7 @@ export function MarkdownRenderer({ content, isStreaming = false }: MarkdownRende
           ),
         }}
       >
-        {content}
+        {typeof content === 'string' ? content : String(content ?? '')}
       </ReactMarkdown>
       {isStreaming && <span className="aurora-cursor" aria-hidden="true" />}
     </div>

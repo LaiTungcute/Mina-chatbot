@@ -42,19 +42,22 @@ export function App() {
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
+  const safeConversations = Array.isArray(conversations) ? conversations : [];
+  const safeMessages = Array.isArray(messages) ? messages : [];
+
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, isStreaming]);
+  }, [safeMessages, isStreaming]);
 
-  const activeConversation = conversations.find((c) => c.id === activeConversationId);
-  const lastAssistantId = [...messages]
+  const activeConversation = safeConversations.find((c) => c.id === activeConversationId);
+  const lastAssistantId = [...safeMessages]
     .reverse()
     .find((m) => m.role === 'assistant')?.id;
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
       <Sidebar
-        conversations={conversations}
+        conversations={safeConversations}
         activeConversationId={activeConversationId}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
@@ -156,7 +159,7 @@ export function App() {
         ) : (
           <>
             <div className="min-h-0 flex-1 overflow-y-auto">
-              {messages.length === 0 ? (
+              {safeMessages.length === 0 ? (
                 <WelcomeScreen
                   onSelectPrompt={(prompt) => void sendMessage(prompt)}
                   connected={Boolean(aiStatus?.connected)}
@@ -164,7 +167,7 @@ export function App() {
                 />
               ) : (
                 <div className="mx-auto max-w-3xl space-y-2 py-6">
-                  {messages.map((msg) => (
+                  {safeMessages.map((msg) => (
                     <ChatMessageItem
                       key={msg.id}
                       message={msg}

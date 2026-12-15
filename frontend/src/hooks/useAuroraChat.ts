@@ -21,10 +21,61 @@ const DEFAULT_SETTINGS: AppSettings = {
 const ACTIVE_CONV_STORAGE_KEY = 'aurora_active_conversation_id';
 const THEME_STORAGE_KEY = 'aurora_theme';
 
+function safeStorageGet(key: string): string | null {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function safeStorageSet(key: string, value: string): void {
+  try {
+    localStorage.setItem(key, value);
+  } catch {
+    // Bỏ qua khi trình duyệt chặn localStorage
+  }
+}
+
+function safeStorageRemove(key: string): void {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // Bỏ qua khi trình duyệt chặn localStorage
+  }
+}
+
+function toArray<T>(value: unknown): T[] {
+  return Array.isArray(value) ? (value as T[]) : [];
+}
+
+function normalizeSettings(raw: unknown, fallback: AppSettings = DEFAULT_SETTINGS): AppSettings {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return fallback;
+  }
+  const obj = raw as Partial<AppSettings>;
+  return {
+    selectedModel: typeof obj.selectedModel === 'string' ? obj.selectedModel : fallback.selectedModel,
+    systemInstruction:
+      typeof obj.systemInstruction === 'string'
+        ? obj.systemInstruction
+        : fallback.systemInstruction,
+    temperature:
+      typeof obj.temperature === 'number' && Number.isFinite(obj.temperature)
+        ? obj.temperature
+        : fallback.temperature,
+    maxOutputTokens:
+      typeof obj.maxOutputTokens === 'number' && Number.isFinite(obj.maxOutputTokens)
+        ? obj.maxOutputTokens
+        : fallback.maxOutputTokens,
+    theme: obj.theme === 'light' || obj.theme === 'dark' ? obj.theme : fallback.theme,
+  };
+}
+
 export function useAuroraChat() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [activeConversationId, setActiveConversationId] = useState<string | null>(() =>
-    localStorage.getItem(ACTIVE_CONV_STORAGE_KEY),
+    safeStorageGet(ACTIVE_CONV_STORAGE_KEY),
   );
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -32,7 +83,7 @@ export function useAuroraChat() {
   const [isStreaming, setIsStreaming] = useState(false);
   const [streamingMessageId, setStreamingMessageId] = useState<string | null>(null);
   const [settings, setSettings] = useState<AppSettings>(() => {
-    const savedTheme = localStorage.getItem(THEME_STORAGE_KEY);
+    const savedTheme = safeStorageGet(THEME_STORAGE_KEY);
     return {
       ...DEFAULT_SETTINGS,
       theme: savedTheme === 'light' || savedTheme === 'dark' ? savedTheme : 'dark',
@@ -53,22 +104,22 @@ export function useAuroraChat() {
     } else {
       root.classList.remove('dark');
     }
-    localStorage.setItem(THEME_STORAGE_KEY, settings.theme);
+    safeStorageSet(THEME_STORAGE_KEY, settings.theme);
   }, [settings.theme]);
 
   // Lưu conversation đang chọn để khôi phục sau khi tải lại trang
   useEffect(() => {
     if (activeConversationId) {
-      localStorage.setItem(ACTIVE_CONV_STORAGE_KEY, activeConversationId);
+      safeStorageSet(ACTIVE_CONV_STORAGE_KEY, activeConversationId);
     } else {
-      localStorage.removeItem(ACTIVE_CONV_STORAGE_KEY);
+      safeStorageRemove(ACTIVE_CONV_STORAGE_KEY);
     }
   }, [activeConversationId]);
 
   const loadConversations = useCallback(async (query?: string) => {
     try {
       const list = await apiService.listConversations(query);
-      setConversations(list);
+      setConversations(toArray<Conversation>(list));
     } catch {
       // Bỏ qua lỗi tạm thời khi backend chưa sẵn sàng
     }
@@ -78,10 +129,12 @@ export function useAuroraChat() {
     setIsRefreshingModels(true);
     try {
       const result = await apiService.getModels(forceRefresh);
-      setModels(result.models);
-      setAiStatus(result.status);
-      return result;
+      const safeModels = toArray<GeminiModelInfo>(result?.models);
+      setModels(safeModels);
+      setAiStatus(result?.status ?? null);
+      return { models: safeModels, status: result?.status };
     } catch (err) {
+      setModels([]);
       setAiStatus({
         connected: false,
         provider: 'Google Gemini',
@@ -103,13 +156,23 @@ export function useAuroraChat() {
   useEffect(() => {
     const init = async () => {
       try {
-        const [loadedSettings, modelsResult, convList] = await Promise.all([
+        const [settingsRes, modelsRes, convRes] = await Promise.allSettled([
           apiService.getSettings(),
           refreshModelsAndStatus(false),
           apiService.listConversations(),
         ]);
 
-        setConversations(convList);
+        const convList =
+          convRes.status === 'fulfilled' ? toArray<Conversation>(convRes.value) : [];
+        if (convRes.status === 'fulfilled') {
+          setConversations(convList);
+        }
+
+        const loadedSettings =
+          settingsRes.status === 'fulfilled'
+            ? normalizeSettings(settingsRes.value)
+            : DEFAULT_SETTINGS;
+        const modelsResult = modelsRes.status === 'fulfilled' ? modelsRes.value : null;
 
         let nextSettings = loadedSettings;
         // Nếu chưa chọn model hoặc model cũ không còn trong danh sách khả dụng, chọn model Free Tier phù hợp đầu tiên
@@ -118,17 +181,28 @@ export function useAuroraChat() {
           if (!loadedSettings.selectedModel || !exists) {
             const preferred =
               modelsResult.models.find((m) => m.freeTierFriendly) ?? modelsResult.models[0];
-            nextSettings = await apiService.updateSettings({ selectedModel: preferred.id });
+            try {
+              nextSettings = normalizeSettings(
+                await apiService.updateSettings({ selectedModel: preferred.id }),
+                loadedSettings,
+              );
+            } catch {
+              nextSettings = { ...loadedSettings, selectedModel: preferred.id };
+            }
           }
         }
-        setSettings(nextSettings);
+        if (settingsRes.status === 'fulfilled') {
+          setSettings(nextSettings);
+        }
 
-        const savedConvId = localStorage.getItem(ACTIVE_CONV_STORAGE_KEY);
+        const savedConvId = safeStorageGet(ACTIVE_CONV_STORAGE_KEY);
         if (savedConvId && convList.some((c) => c.id === savedConvId)) {
           const detail = await apiService.getConversation(savedConvId);
-          setActiveConversationId(detail.id);
-          setMessages(detail.messages);
-        } else if (savedConvId) {
+          if (detail && typeof detail.id === 'string') {
+            setActiveConversationId(detail.id);
+            setMessages(toArray<ChatMessage>(detail.messages));
+          }
+        } else if (savedConvId && convRes.status === 'fulfilled') {
           setActiveConversationId(null);
           setMessages([]);
         }
@@ -158,7 +232,7 @@ export function useAuroraChat() {
     setActiveConversationId(id);
     try {
       const detail = await apiService.getConversation(id);
-      setMessages(detail.messages);
+      setMessages(toArray<ChatMessage>(detail?.messages));
     } catch {
       setMessages([]);
     }
@@ -416,7 +490,9 @@ export function useAuroraChat() {
   const renameConversation = useCallback(
     async (id: string, title: string) => {
       const updated = await apiService.renameConversation(id, title);
-      setConversations((prev) => prev.map((c) => (c.id === id ? updated : c)));
+      setConversations((prev) =>
+        toArray<Conversation>(prev).map((c) => (c.id === id ? updated : c)),
+      );
     },
     [],
   );
@@ -424,7 +500,7 @@ export function useAuroraChat() {
   const deleteConversation = useCallback(
     async (id: string) => {
       await apiService.deleteConversation(id);
-      setConversations((prev) => prev.filter((c) => c.id !== id));
+      setConversations((prev) => toArray<Conversation>(prev).filter((c) => c.id !== id));
       if (activeConversationId === id) {
         setActiveConversationId(null);
         setMessages([]);
@@ -453,7 +529,7 @@ export function useAuroraChat() {
     setSettings((prev) => ({ ...prev, ...patch }));
     try {
       const updated = await apiService.updateSettings(patch);
-      setSettings(updated);
+      setSettings((prev) => normalizeSettings(updated, prev));
     } catch {
       // Vẫn giữ thay đổi cục bộ nếu backend tạm thời chưa lưu được
     }

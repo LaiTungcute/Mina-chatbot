@@ -35,6 +35,20 @@ const rawApiBaseUrl =
 
 const API_BASE = resolveApiBaseUrl(rawApiBaseUrl);
 
+async function parseErrorMessage(response: Response, fallback: string): Promise<string> {
+  const contentType = (response.headers.get('content-type') ?? '').toLowerCase();
+  if (!contentType.includes('application/json')) {
+    return fallback;
+  }
+  const data = await response.json().catch(() => null);
+  if (data && typeof data === 'object') {
+    const record = data as { error?: unknown; message?: unknown };
+    if (typeof record.error === 'string' && record.error.trim()) return record.error;
+    if (typeof record.message === 'string' && record.message.trim()) return record.message;
+  }
+  return fallback;
+}
+
 async function requestJson<T>(url: string, options?: RequestInit): Promise<T> {
   const response = await fetch(`${API_BASE}${url}`, {
     headers: {
@@ -44,89 +58,142 @@ async function requestJson<T>(url: string, options?: RequestInit): Promise<T> {
     ...options,
   });
 
-  const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const message =
-      (data as { error?: string; message?: string })?.error ||
-      (data as { message?: string })?.message ||
-      `Lỗi máy chủ (${response.status})`;
+    const message = await parseErrorMessage(response, `Lỗi máy chủ (${response.status})`);
     throw new Error(message);
   }
-  return data as T;
+
+  const contentType = (response.headers.get('content-type') ?? '').toLowerCase();
+  if (!contentType.includes('application/json')) {
+    throw new Error(
+      'Phản hồi từ máy chủ không phải JSON (kiểm tra kết nối Backend hoặc biến VITE_API_BASE_URL).',
+    );
+  }
+
+  try {
+    return (await response.json()) as T;
+  } catch {
+    throw new Error('Dữ liệu JSON trả về từ máy chủ không hợp lệ.');
+  }
+}
+
+function assertObject(value: unknown, context: string): Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error(`Dữ liệu ${context} không đúng định dạng.`);
+  }
+  return value as Record<string, unknown>;
 }
 
 export const apiService = {
   // Kiểm tra trạng thái kết nối AI
-  getStatus(): Promise<ApiConnectionStatus> {
-    return requestJson<ApiConnectionStatus>('/health/ai');
+  async getStatus(): Promise<ApiConnectionStatus> {
+    const data = await requestJson<ApiConnectionStatus>('/health/ai');
+    assertObject(data, 'trạng thái AI');
+    return data;
   },
 
   // Lấy danh sách model thực tế từ Gemini API
-  getModels(refresh = false): Promise<{
+  async getModels(refresh = false): Promise<{
     models: GeminiModelInfo[];
     status: ApiConnectionStatus;
   }> {
     const query = refresh ? '?refresh=true' : '';
-    return requestJson(`/models${query}`);
+    const data = await requestJson<{
+      models?: unknown;
+      status: ApiConnectionStatus;
+    }>(`/models${query}`);
+    const obj = assertObject(data, 'danh sách model');
+    return {
+      models: Array.isArray(obj.models) ? (obj.models as GeminiModelInfo[]) : [],
+      status: assertObject(obj.status, 'trạng thái model') as unknown as ApiConnectionStatus,
+    };
   },
 
   // Quản lý cài đặt
-  getSettings(): Promise<AppSettings> {
-    return requestJson<AppSettings>('/settings');
+  async getSettings(): Promise<AppSettings> {
+    const data = await requestJson<AppSettings>('/settings');
+    assertObject(data, 'cài đặt');
+    return data;
   },
 
-  updateSettings(patch: Partial<AppSettings>): Promise<AppSettings> {
-    return requestJson<AppSettings>('/settings', {
+  async updateSettings(patch: Partial<AppSettings>): Promise<AppSettings> {
+    const data = await requestJson<AppSettings>('/settings', {
       method: 'PUT',
       body: JSON.stringify(patch),
     });
+    assertObject(data, 'cập nhật cài đặt');
+    return data;
   },
 
   // Quản lý cuộc trò chuyện
-  listConversations(search?: string): Promise<Conversation[]> {
+  async listConversations(search?: string): Promise<Conversation[]> {
     const params = search?.trim() ? `?q=${encodeURIComponent(search.trim())}` : '';
-    return requestJson<Conversation[]>(`/conversations${params}`);
+    const data = await requestJson<unknown>(`/conversations${params}`);
+    if (!Array.isArray(data)) {
+      throw new Error('Danh sách cuộc trò chuyện trả về không phải mảng.');
+    }
+    return data as Conversation[];
   },
 
-  getConversation(id: string): Promise<ConversationDetail> {
-    return requestJson<ConversationDetail>(`/conversations/${encodeURIComponent(id)}`);
+  async getConversation(id: string): Promise<ConversationDetail> {
+    const data = await requestJson<ConversationDetail>(
+      `/conversations/${encodeURIComponent(id)}`,
+    );
+    const obj = assertObject(data, 'chi tiết cuộc trò chuyện');
+    return {
+      ...(obj as unknown as ConversationDetail),
+      messages: Array.isArray(obj.messages) ? (obj.messages as ConversationDetail['messages']) : [],
+    };
   },
 
-  createConversation(payload?: {
+  async createConversation(payload?: {
     title?: string;
     model?: string;
     systemInstruction?: string;
   }): Promise<Conversation> {
-    return requestJson<Conversation>('/conversations', {
+    const data = await requestJson<Conversation>('/conversations', {
       method: 'POST',
       body: JSON.stringify(payload ?? {}),
     });
+    assertObject(data, 'tạo cuộc trò chuyện');
+    return data;
   },
 
-  renameConversation(id: string, title: string): Promise<Conversation> {
-    return requestJson<Conversation>(`/conversations/${encodeURIComponent(id)}`, {
+  async renameConversation(id: string, title: string): Promise<Conversation> {
+    const data = await requestJson<Conversation>(`/conversations/${encodeURIComponent(id)}`, {
       method: 'PATCH',
       body: JSON.stringify({ title }),
     });
+    assertObject(data, 'đổi tên cuộc trò chuyện');
+    return data;
   },
 
-  deleteConversation(id: string): Promise<{ deleted: boolean }> {
-    return requestJson<{ deleted: boolean }>(`/conversations/${encodeURIComponent(id)}`, {
+  async deleteConversation(id: string): Promise<{ deleted: boolean }> {
+    const data = await requestJson<{ deleted: boolean }>(`/conversations/${encodeURIComponent(id)}`, {
       method: 'DELETE',
     });
+    assertObject(data, 'xóa cuộc trò chuyện');
+    return data;
   },
 
-  clearAllConversations(): Promise<{ deletedCount: number }> {
-    return requestJson<{ deletedCount: number }>('/conversations', {
+  async clearAllConversations(): Promise<{ deletedCount: number }> {
+    const data = await requestJson<{ deletedCount: number }>('/conversations', {
       method: 'DELETE',
     });
+    assertObject(data, 'xóa toàn bộ cuộc trò chuyện');
+    return data;
   },
 
-  rateMessage(messageId: string, rating: MessageRating): Promise<{ id: string; rating: MessageRating }> {
-    return requestJson(`/messages/${encodeURIComponent(messageId)}/rating`, {
-      method: 'PATCH',
-      body: JSON.stringify({ rating }),
-    });
+  async rateMessage(messageId: string, rating: MessageRating): Promise<{ id: string; rating: MessageRating }> {
+    const data = await requestJson<{ id: string; rating: MessageRating }>(
+      `/messages/${encodeURIComponent(messageId)}/rating`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ rating }),
+      },
+    );
+    assertObject(data, 'đánh giá tin nhắn');
+    return data;
   },
 
   // Gửi tin nhắn với streaming SSE
@@ -179,10 +246,16 @@ async function consumeSseStream(
   });
 
   if (!response.ok) {
-    const errJson = await response.json().catch(() => ({}));
-    const msg =
-      (errJson as { error?: string })?.error || `Không thể kết nối máy chủ (${response.status})`;
+    const msg = await parseErrorMessage(response, `Không thể kết nối máy chủ (${response.status})`);
     callbacks.onError?.(msg);
+    return;
+  }
+
+  const contentType = (response.headers.get('content-type') ?? '').toLowerCase();
+  if (contentType.includes('text/html')) {
+    callbacks.onError?.(
+      'Không kết nối được tới API Backend (kiểm tra cấu hình VITE_API_BASE_URL).',
+    );
     return;
   }
 

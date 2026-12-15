@@ -52,6 +52,7 @@ export function Sidebar({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingTitle, setEditingTitle] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const safeConversations = Array.isArray(conversations) ? conversations : [];
 
   const startRename = (conv: Conversation) => {
     setEditingId(conv.id);
@@ -61,10 +62,15 @@ export function Sidebar({
 
   const commitRename = async (id: string) => {
     const trimmed = editingTitle.trim();
-    if (trimmed) {
-      await onRenameConversation(id, trimmed);
+    try {
+      if (trimmed) {
+        await onRenameConversation(id, trimmed);
+      }
+    } catch {
+      // Giữ UI ổn định nếu Backend chưa sẵn sàng
+    } finally {
+      setEditingId(null);
     }
-    setEditingId(null);
   };
 
   const sidebarContent = (
@@ -163,7 +169,7 @@ export function Sidebar({
           </div>
         )}
 
-        {conversations.length === 0 ? (
+        {safeConversations.length === 0 ? (
           !isCollapsed && (
             <div className="px-3 py-6 text-center text-xs text-slate-400 dark:text-slate-500">
               {searchQuery
@@ -173,7 +179,7 @@ export function Sidebar({
           )
         ) : (
           <ul className="space-y-1">
-            {conversations.map((conv) => {
+            {safeConversations.map((conv) => {
               const isActive = conv.id === activeConversationId && !isSettingsOpen;
               const isEditing = editingId === conv.id;
               const isConfirmDelete = confirmDeleteId === conv.id;
@@ -248,8 +254,13 @@ export function Sidebar({
                             <button
                               type="button"
                               onClick={async () => {
-                                await onDeleteConversation(conv.id);
-                                setConfirmDeleteId(null);
+                                try {
+                                  await onDeleteConversation(conv.id);
+                                } catch {
+                                  // Giữ UI ổn định nếu Backend chưa sẵn sàng
+                                } finally {
+                                  setConfirmDeleteId(null);
+                                }
                               }}
                               className="rounded-md bg-rose-500 px-1.5 py-0.5 text-[11px] font-medium text-white hover:bg-rose-600"
                               title="Xác nhận xóa"

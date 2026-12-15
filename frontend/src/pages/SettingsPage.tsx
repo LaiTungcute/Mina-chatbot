@@ -62,13 +62,22 @@ export function SettingsPage({
   const [clearing, setClearing] = useState(false);
   const [clearedNotice, setClearedNotice] = useState<string | null>(null);
 
-  const selectedModelInfo = models.find((m) => m.id === settings.selectedModel);
+  const safeModels = Array.isArray(models) ? models : [];
+  const selectedModelInfo = safeModels.find((m) => m.id === settings.selectedModel);
   const supportsTemperature = selectedModelInfo ? selectedModelInfo.supportsTemperature : true;
   const maxTemp = selectedModelInfo?.maxTemperature ?? 2;
   const supportsMaxOutputTokens = selectedModelInfo
     ? selectedModelInfo.supportsMaxOutputTokens
     : true;
   const maxTokenCap = selectedModelInfo?.outputTokenLimit ?? 8192;
+  const temperatureValue =
+    typeof settings.temperature === 'number' && Number.isFinite(settings.temperature)
+      ? settings.temperature
+      : 0.7;
+  const maxOutputTokensValue =
+    typeof settings.maxOutputTokens === 'number' && Number.isFinite(settings.maxOutputTokens)
+      ? settings.maxOutputTokens
+      : 2048;
 
   const handleThemeChange = (theme: ThemeMode) => {
     void onSaveSettings({ theme });
@@ -76,10 +85,15 @@ export function SettingsPage({
 
   const handleClearHistory = async () => {
     setClearing(true);
+    setClearedNotice(null);
     try {
       await onClearAllHistory();
       setConfirmClear(false);
       setClearedNotice('Đã xóa toàn bộ lịch sử trò chuyện.');
+      setTimeout(() => setClearedNotice(null), 3000);
+    } catch {
+      setConfirmClear(false);
+      setClearedNotice('Không thể xóa lịch sử do chưa kết nối được tới Backend.');
       setTimeout(() => setClearedNotice(null), 3000);
     } finally {
       setClearing(false);
@@ -168,7 +182,7 @@ export function SettingsPage({
             <span>Lựa chọn Model Gemini (khả dụng thực tế)</span>
           </div>
 
-          {models.length === 0 ? (
+          {safeModels.length === 0 ? (
             <div className="rounded-xl border border-dashed border-slate-300 p-4 text-xs leading-relaxed text-slate-500 dark:border-slate-700 dark:text-slate-400">
               Chưa lấy được danh sách model từ Gemini API. Hãy cấu hình{' '}
               <code className="font-mono font-semibold">GEMINI_API_KEY</code> hợp lệ trong{' '}
@@ -182,7 +196,7 @@ export function SettingsPage({
                 onChange={(e) => void onSaveSettings({ selectedModel: e.target.value })}
                 className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-slate-800 outline-none focus:border-indigo-400 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
               >
-                {models.map((m) => (
+                {safeModels.map((m) => (
                   <option key={m.id} value={m.id}>
                     {m.displayName} ({m.id}) {m.freeTierFriendly ? '— Ưu tiên Free Tier' : ''}
                   </option>
@@ -257,7 +271,7 @@ export function SettingsPage({
                   Temperature (Độ sáng tạo)
                 </span>
                 <span className="font-mono font-semibold text-indigo-600 dark:text-sky-400">
-                  {supportsTemperature ? settings.temperature.toFixed(2) : 'Model không hỗ trợ'}
+                  {supportsTemperature ? temperatureValue.toFixed(2) : 'Model không hỗ trợ'}
                 </span>
               </div>
               <input
@@ -266,7 +280,7 @@ export function SettingsPage({
                 max={maxTemp}
                 step={0.05}
                 disabled={!supportsTemperature}
-                value={Math.min(settings.temperature, maxTemp)}
+                value={Math.min(temperatureValue, maxTemp)}
                 onChange={(e) =>
                   void onSaveSettings({ temperature: parseFloat(e.target.value) })
                 }
@@ -285,7 +299,7 @@ export function SettingsPage({
                 </span>
                 <span className="font-mono font-semibold text-indigo-600 dark:text-sky-400">
                   {supportsMaxOutputTokens
-                    ? `${settings.maxOutputTokens.toLocaleString()} tokens`
+                    ? `${maxOutputTokensValue.toLocaleString()} tokens`
                     : 'Model không hỗ trợ'}
                 </span>
               </div>
@@ -295,7 +309,7 @@ export function SettingsPage({
                 max={Math.min(maxTokenCap, 16384)}
                 step={256}
                 disabled={!supportsMaxOutputTokens}
-                value={Math.min(settings.maxOutputTokens, Math.min(maxTokenCap, 16384))}
+                value={Math.min(maxOutputTokensValue, Math.min(maxTokenCap, 16384))}
                 onChange={(e) =>
                   void onSaveSettings({ maxOutputTokens: parseInt(e.target.value, 10) })
                 }
