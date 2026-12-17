@@ -1,0 +1,26 @@
+name = "aurora-ai-backend"
+main = "src/index.ts"
+compatibility_date = "2025-03-01"
+
+# Database Cloudflare D1 (aurora-ai-db)
+[[d1_databases]]
+binding = "DB"
+database_name = "aurora-ai-db"
+database_id = "7b8d8d14-3460-4c5a-8880-27a047bf7756"
+migrations_dir = "migrations"
+
+[vars]
+ENVIRONMENT = "production"
+AI_PROVIDER = "gemini"
+# Domain Frontend chính thức trên Cloudflare Pages
+FRONTEND_URL = "https://mina-chatbot.pages.dev"
+CORS_ORIGINS = ""
+RATE_LIMIT_WINDOW_MS = "60000"
+RATE_LIMIT_MAX_REQUESTS = "20"
+DAILY_AI_REQUEST_CAP = "250"
+MAX_REQUEST_BODY_SIZE = "1mb"
+
+# Lưu ý bảo mật:
+# - KHÔNG đặt GEMINI_API_KEY vào file wrangler.toml này.
+# - Với local dev: tạo file backend-worker/.dev.vars (đã được .gitignore bỏ qua).
+# - Với production: chạy `npx wrangler secret put GEMINI_API_KEY`.

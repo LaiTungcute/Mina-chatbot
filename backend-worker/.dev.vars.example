@@ -1,0 +1,6 @@
+# Sao chép thành backend-worker/.dev.vars để chạy `npm run dev` ở máy local
+# Tuyệt đối KHÔNG commit file .dev.vars lên GitHub
+ENVIRONMENT=development
+FRONTEND_URL=http://localhost:5173
+CORS_ORIGINS=
+GEMINI_API_KEY=
